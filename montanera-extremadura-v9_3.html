@@ -1,0 +1,2302 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Монтанера · Эстремадура</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --bark: #261912;
+      --oak: #4a3122;
+      --gold: #e7b857;
+      --gold-soft: #f7df9c;
+      --cream: #f7efe0;
+      --parchment: #ead9bc;
+      --ink: #241710;
+      --glass: rgba(24, 17, 12, 0.82);
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #2f251b;
+      font-family: 'Nunito', sans-serif;
+      color: var(--cream);
+      position: fixed;
+      inset: 0;
+    }
+
+    #viewport {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #c89d68;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    #webgl-fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: #261912;
+      color: var(--cream);
+      z-index: 100;
+    }
+
+    #popups-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 15;
+    }
+    .world-popup {
+      position: absolute;
+      font-size: 19px;
+      font-weight: 800;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.65));
+      will-change: transform, opacity;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Top UI wrapper so HUD and live-stats never overlap */
+    #top-ui {
+      position: absolute;
+      top: calc(8px + var(--sat));
+      left: calc(8px + var(--sal));
+      right: calc(8px + var(--sar));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 25;
+      pointer-events: none;
+    }
+    /* Top HUD */
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      min-width: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid rgba(231, 184, 87, 0.58);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .zone-badge {
+      color: var(--gold-soft);
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .season-bar {
+      width: 60px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 239, 196, 0.2);
+      overflow: hidden;
+      border: 1px solid rgba(231, 184, 87, 0.45);
+    }
+    .season-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #e7a74a, #7d9fb8);
+      transition: width 0.2s linear;
+    }
+
+    /* Live mini-counters + Fatigue bar */
+    #live-stats {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+    #live-stats.active { display: flex; }
+    .stat-chip {
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(24, 17, 12, 0.72);
+      border: 1px solid rgba(231, 184, 87, 0.38);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--cream);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .fatigue-bar {
+      display: inline-block;
+      width: 60px;
+      min-width: 60px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .fatigue-fill {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #5ec28b, #e7b857, #d9483b);
+      transition: width 0.12s linear;
+    }
+
+    button.btn {
+      pointer-events: auto;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(231, 184, 87, 0.72);
+      background: linear-gradient(180deg, rgba(84, 52, 32, 0.92), rgba(45, 27, 17, 0.96));
+      color: var(--cream);
+      font-family: 'Nunito', sans-serif;
+      font-size: 11.5px;
+      font-weight: 800;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      white-space: nowrap;
+      transition: transform 0.1s ease;
+    }
+    button.btn:active { transform: scale(0.95); }
+    button.btn.primary {
+      background: linear-gradient(180deg, #d97536, #9c3f1a);
+      border-color: var(--gold-soft);
+      color: #fff;
+      padding: 11px 22px;
+      font-size: 14.5px;
+      box-shadow: 0 8px 22px rgba(156, 63, 26, 0.45);
+    }
+    button.btn.finish {
+      background: linear-gradient(180deg, #3b7a4f, #235232);
+      border-color: #a9e2b6;
+      color: #fff;
+    }
+    button.btn.secondary {
+      background: transparent;
+      color: var(--ink);
+      border: 2px solid var(--bark);
+      padding: 10px 16px;
+      font-size: 13.5px;
+    }
+
+    /* Live 3-button Pace Switcher during the season */
+    #pace-switcher {
+      position: absolute;
+      left: 50%;
+      bottom: calc(18px + var(--sab));
+      transform: translateX(-50%);
+      z-index: 23;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(24, 17, 12, 0.84);
+      border: 1.5px solid rgba(231, 184, 87, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      pointer-events: auto;
+    }
+    #pace-switcher.active { display: inline-flex; }
+    .pace-btn {
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: transparent;
+      color: var(--cream);
+      font-family: 'Nunito', sans-serif;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .pace-btn:active { transform: scale(0.95); }
+    .pace-btn.is-active[data-pace="sprint"] {
+      background: linear-gradient(180deg, #b93829, #7c1d16);
+      border-color: #ffb4a8;
+      color: #fff;
+    }
+    .pace-btn.is-active[data-pace="steady"] {
+      background: linear-gradient(180deg, #4b7d34, #28491b);
+      border-color: #c8f29d;
+      color: #fff;
+    }
+    .pace-btn.is-active[data-pace="rest"] {
+      background: linear-gradient(180deg, #8b5a2b, #523214);
+      border-color: #ffe27a;
+      color: #fff;
+    }
+    @keyframes mudPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(231, 184, 87, 0.7); }
+      50% { box-shadow: 0 0 0 7px rgba(231, 184, 87, 0); }
+    }
+    .pace-btn.near-mud[data-pace="rest"] {
+      animation: mudPulse 1.4s infinite;
+      border-color: #ffe27a;
+    }
+
+    /* Mobile Virtual Joystick (Bottom-Left) */
+    #joystick-zone {
+      position: absolute;
+      left: calc(14px + var(--sal));
+      bottom: calc(18px + var(--sab));
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: rgba(24, 17, 12, 0.36);
+      border: 1.5px solid rgba(231, 184, 87, 0.5);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 22;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    #joystick-zone.active { display: flex; }
+    #joystick-knob {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f7df9c, #c48436);
+      border: 2px solid #261912;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    /* Stage 1: Closed Starting Brief Screen (no field/pig peeking through) */
+    #prep-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: calc(16px + var(--sat)) calc(14px + var(--sar)) calc(16px + var(--sab)) calc(14px + var(--sal));
+      z-index: 30;
+      background: radial-gradient(circle at 50% 30%, #4d3524, #1e130d);
+      pointer-events: auto;
+    }
+    #prep-overlay.active { display: flex; }
+
+    .prep-sheet {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      border-radius: 20px;
+      padding: 14px 16px 16px;
+      background: linear-gradient(170deg, rgba(247, 239, 224, 0.97), rgba(232, 213, 182, 0.97));
+      color: var(--ink);
+      border: 2px solid var(--bark);
+      box-shadow: 0 0 0 1.5px var(--gold), 0 16px 40px rgba(0,0,0,0.55);
+    }
+
+    .prep-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .prep-title-row h1 {
+      margin: 0;
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 23px;
+      line-height: 1.1;
+      color: var(--bark);
+    }
+    .prep-title-row span {
+      font-size: 11px;
+      font-weight: 800;
+      color: #8c3b19;
+      white-space: nowrap;
+    }
+
+    .prep-brief {
+      margin: 0 0 14px;
+      font-size: 15px;
+      line-height: 1.5;
+      color: #3d281c;
+    }
+
+    .prep-outcomes-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .brief-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: rgba(38, 23, 18, 0.08);
+      border: 1px solid rgba(38, 23, 18, 0.22);
+      color: var(--bark);
+    }
+
+    .prep-cta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .prep-cta .hint {
+      font-size: 11px;
+      color: #5b4030;
+      line-height: 1.25;
+    }
+
+    /* Modals */
+    .modal {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: calc(12px + var(--sat)) calc(10px + var(--sar)) calc(12px + var(--sab)) calc(10px + var(--sal));
+      z-index: 40;
+      background: rgba(12, 9, 6, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .modal.active { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      border-radius: 20px;
+      padding: 16px;
+      background: linear-gradient(165deg, var(--cream), var(--parchment));
+      color: var(--ink);
+      border: 2.5px solid var(--bark);
+      box-shadow: 0 0 0 2px var(--gold), 0 20px 54px rgba(0,0,0,0.65);
+    }
+
+    .report-grid {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 14px;
+      align-items: center;
+      margin: 12px 0 14px;
+    }
+
+    #trophy-canvas-wrap, #album-canvas-wrap {
+      width: 100%;
+      height: 170px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid var(--bark);
+      background: radial-gradient(circle at 50% 35%, #6a4f36, #211610);
+    }
+
+    .tag-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      border: 1.5px solid var(--bark);
+      background: rgba(255,255,255,0.72);
+    }
+    .tag-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(0,0,0,0.4);
+      flex: 0 0 auto;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .metric-box {
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: rgba(38, 23, 18, 0.08);
+      border: 1px solid rgba(38, 23, 18, 0.14);
+      font-size: 11.5px;
+      color: var(--bark);
+    }
+    .metric-box strong {
+      display: block;
+      font-size: 14px;
+      color: #6b2b12;
+    }
+
+    .diag-box {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(156, 63, 26, 0.09);
+      border-left: 3.5px solid #9c3f1a;
+      font-size: 11.5px;
+      line-height: 1.38;
+      color: #3a2318;
+    }
+    .diag-box strong { color: #7c260e; }
+
+    .album-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0 14px;
+    }
+    .album-slot {
+      cursor: pointer;
+      padding: 9px;
+      border-radius: 12px;
+      border: 2px dashed rgba(38, 23, 18, 0.25);
+      background: rgba(255, 255, 255, 0.55);
+      text-align: left;
+    }
+    .album-slot.unlocked {
+      border-style: solid;
+      border-color: var(--bark);
+      background: #fffaf0;
+    }
+    .album-slot.locked { opacity: 0.65; }
+    .album-slot .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+    .album-slot .top-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .album-slot .cnt {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bark);
+      color: var(--gold-soft);
+      font-size: 10px;
+    }
+    .album-slot .desc {
+      margin-top: 3px;
+      font-size: 10px;
+      color: #543b2c;
+      line-height: 1.25;
+    }
+
+    .album-preview-row {
+      display: grid;
+      grid-template-columns: 175px 1fr;
+      gap: 12px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 640px) {
+      .pill { padding: 5px 8px; font-size: 10.5px; gap: 4px; }
+      .season-bar { width: 42px; }
+      .zone-badge { max-width: 74px; }
+      button.btn { padding: 6px 8px; font-size: 10.5px; }
+      .report-grid, .album-preview-row { grid-template-columns: 1fr; }
+      #trophy-canvas-wrap, #album-canvas-wrap { height: 145px; }
+      .album-grid { grid-template-columns: repeat(2, 1fr); }
+      .prep-cta .hint { display: none; }
+      .prep-cta .btn.primary { width: 100%; }
+      #pace-switcher {
+        bottom: calc(130px + var(--sab));
+        padding: 4px;
+      }
+      .pace-btn { padding: 6px 10px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="three-canvas"></canvas>
+    <div id="webgl-fallback">
+      <div>
+        <h2 style="font-family:'Cormorant Garamond',serif; margin:0 0 8px;">3D не запустилось</h2>
+        <p style="font-size:14px; opacity:0.85;">Попробуйте обновить страницу или открыть игру в другом браузере (Chrome / Safari).</p>
+      </div>
+    </div>
+    <div id="popups-layer"></div>
+
+    <!-- Top UI Container -->
+    <div id="top-ui">
+    <!-- Top Bar -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="pill">
+          <span class="zone-badge" id="hud-zone-badge">🌳 Дубрава</span>
+        </div>
+        <div class="pill" id="season-pill" style="display: none;">
+          <span id="season-weather">🍂</span>
+          <span id="season-month">Октябрь</span>
+          <div class="season-bar"><div class="season-fill" id="season-fill"></div></div>
+          <span id="season-time">2:30</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button class="btn" id="btn-sound" title="Звук">🔊</button>
+        <button class="btn" id="btn-album">📖 <span id="album-count">0</span>/5</button>
+        <button class="btn finish" id="btn-finish" style="display: none;">Завершить</button>
+      </div>
+    </div>
+
+    <!-- Live Forage Counters & Fatigue -->
+    <div id="live-stats">
+      <span class="stat-chip" id="stat-weight">⚖️ Вес: 40</span>
+      <span class="stat-chip" id="stat-acorns">🌰 0</span>
+      <span class="stat-chip" id="stat-herbs">🌿 0</span>
+      <span class="stat-chip" id="stat-trash">🪨 0</span>
+      <span class="stat-chip" title="Усталость: растёт при движении и рывке, сбрасывается на привале">
+        <span>Усталость</span>
+        <span class="fatigue-bar"><span class="fatigue-fill" id="fatigue-fill"></span></span>
+      </span>
+    </div>
+
+    </div>
+
+    <!-- Mobile Virtual Joystick -->
+    <div id="joystick-zone" aria-label="Джойстик">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Live 3-Mode Pace Switcher -->
+    <div id="pace-switcher" role="group" aria-label="Темп">
+      <button class="pace-btn" data-pace="sprint">⚡ Рывок</button>
+      <button class="pace-btn is-active" data-pace="steady">🚶 Ровный ход</button>
+      <button class="pace-btn" data-pace="rest">🛁 Привал</button>
+    </div>
+
+    <!-- Stage 1: Closed Starting Brief -->
+    <div id="prep-overlay" class="active">
+      <div class="prep-sheet">
+        <div class="prep-title-row">
+          <h1>Монтанера · Эстремадура</h1>
+          <span>Октябрь — Март</span>
+        </div>
+        <p class="prep-brief">
+          С осени до весны в дубовых лесах деэсы (<strong>dehesa</strong>) Эстремадуры проходит <strong>montanera</strong> —
+          сезонный откорм свиней на жёлудях и травах. Ваша задача — вырастить свинью за сезон, чтобы по итогу определилось,
+          на какой вид хамона она пойдёт.
+        </p>
+        <div class="prep-cta">
+          <span></span>
+          <button class="btn primary" id="btn-start-season">Начать сезон</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Early Exit Modal -->
+    <div id="confirm-exit-modal" class="modal">
+      <div class="modal-card" style="max-width:420px;">
+        <h2 style="margin:0 0 8px; font-family:'Cormorant Garamond',serif; font-size:23px; color:var(--bark);">
+          Завершить сезон досрочно?
+        </h2>
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.45; color:#3a271c;">
+          Сезон не доведён до конца. Вы уверены, что хотите завершить?
+        </p>
+        <div class="modal-actions">
+          <button class="btn secondary" id="exit-cancel">Продолжить</button>
+          <button class="btn primary" id="exit-confirm">Выйти</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Starvation Game Over Modal -->
+    <div id="starved-modal" class="modal">
+      <div class="modal-card" style="max-width:440px;">
+        <h2 style="margin:0 0 8px; font-family:'Cormorant Garamond',serif; font-size:25px; color:var(--bark);">
+          Ваша свинья погибла от голода
+        </h2>
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.45; color:#3a271c;">
+          Вес опустился ниже критического порога (20 кг) — сезон прерван.
+        </p>
+        <div class="modal-actions">
+          <button class="btn secondary" id="starved-open-album">Альбом</button>
+          <button class="btn primary" id="starved-restart">Начать заново</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Exhaustion Game Over Modal -->
+    <div id="exhausted-modal" class="modal">
+      <div class="modal-card" style="max-width:440px;">
+        <h2 style="margin:0 0 8px; font-family:'Cormorant Garamond',serif; font-size:25px; color:var(--bark);">
+          Ваша свинья погибла от переутомления
+        </h2>
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.45; color:#3a271c;">
+          Слишком много срывов в принудительный отдых без восстановления — сезон прерван.
+        </p>
+        <div class="modal-actions">
+          <button class="btn secondary" id="exhausted-open-album">Альбом</button>
+          <button class="btn primary" id="exhausted-restart">Начать заново</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage 3: Detailed Season Report Modal -->
+    <div id="report-modal" class="modal">
+      <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.6px; color:#8c3b19;">
+              Итог сезона монтанеры
+            </div>
+            <h2 id="report-title" style="margin:2px 0 0; font-family:'Cormorant Garamond',serif; font-size:25px; color:var(--bark);"></h2>
+          </div>
+          <div class="tag-badge">
+            <span class="tag-dot" id="report-tag-dot"></span>
+            <span id="report-tag-name"></span>
+          </div>
+        </div>
+
+        <div class="report-grid">
+          <div id="trophy-canvas-wrap"></div>
+          <div>
+            <p id="report-summary" style="margin:0 0 6px; font-size:13px; line-height:1.4; color:#3a271c;"></p>
+            <div class="metrics-grid" id="report-metrics"></div>
+            <div class="diag-box" id="report-diag"></div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn secondary" id="report-open-album">Альбом</button>
+          <button class="btn primary" id="report-again">Новый сезон</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3D Album Modal (5 Outcomes with Counters) -->
+    <div id="album-modal" class="modal">
+      <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.6px; color:#8c3b19;">
+              3 основные пломбы + 2 побочных исхода
+            </div>
+            <h2 style="margin:2px 0 0; font-family:'Cormorant Garamond',serif; font-size:24px; color:var(--bark);">
+              Альбом исходов
+            </h2>
+          </div>
+          <span id="album-progress-text" style="font-weight:800; font-size:13.5px; color:var(--bark);">0 / 5</span>
+        </div>
+
+        <div class="album-preview-row">
+          <div id="album-canvas-wrap"></div>
+          <div>
+            <div id="album-inspect-title" style="font-family:'Cormorant Garamond',serif; font-size:20px; font-weight:700; color:var(--bark);">
+              Выберите карточку
+            </div>
+            <p id="album-inspect-desc" style="margin:4px 0 4px; font-size:12px; line-height:1.4; color:#4f3729;">
+              Нажмите на любой исход, чтобы увидеть условия, счётчик и назначение.
+            </p>
+            <p id="album-inspect-rule" style="margin:0; font-size:11px; color:#7c3a1a; font-weight:700;"></p>
+          </div>
+        </div>
+
+        <div class="album-grid" id="album-grid"></div>
+
+        <div class="modal-actions">
+          <button class="btn primary" id="album-close">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DATA & CONSTANTS (1 PIG, 3 GRAZING AREAS, 5 OUTCOMES WITH COUNTERS)
+    // =========================================================================
+    const STORAGE_KEY = 'extremadura_montanera_album_v4';
+    const SEASON_DURATION = 150;
+    const MONTHS = ['Октябрь', 'Ноябрь', 'Декабрь', 'Январь', 'Февраль', 'Март'];
+    const MONTH_WEATHER = ['🍂', '🍂', '🌧️', '🌧️', '❄️', '🌫️'];
+
+    // Visual variety by grazing area (NOT different species!)
+    const GRAZING_AREAS = [
+      {
+        id: 'grove',
+        badge: 'Выпас 1',
+        name: 'Дубрава',
+        icon: '🌳',
+        desc: 'Густая тень и больше желудей под дубами.',
+        coatColor: 0x26201f,
+        earTone: 0x1a1514,
+        snoutColor: 0x62443a,
+        groundHex: 0x82703d,
+        ripeBias: 0.56,
+        herbBias: 0.24
+      },
+      {
+        id: 'slope',
+        badge: 'Выпас 2',
+        name: 'Склон',
+        icon: '⛰️',
+        desc: 'Светлый склон, рыжеватый окрас, баланс трав и желудей.',
+        coatColor: 0x5c3c28,
+        earTone: 0x452b1b,
+        snoutColor: 0x875d4a,
+        groundHex: 0x8a7542,
+        ripeBias: 0.48,
+        herbBias: 0.30
+      },
+      {
+        id: 'edge',
+        badge: 'Выпас 3',
+        name: 'Опушка',
+        icon: '🌾',
+        desc: 'Открытое поле: много трав, но чаще попадается мусор.',
+        coatColor: 0x6e4f38,
+        earTone: 0x543a27,
+        snoutColor: 0x996e59,
+        groundHex: 0x7c743f,
+        ripeBias: 0.42,
+        herbBias: 0.30
+      }
+    ];
+
+    // 3 primary seals + 2 failure states
+    const OUTCOMES = [
+      {
+        id: 'black',
+        name: 'Чёрная пломба',
+        subtitle: 'Bellota 100% Ibérico',
+        color: '#18181b',
+        coat: 0x201c1c,
+        summary: 'Пойдёт на элитный jamón de bellota 100% ibérico — верхний стандарт по условиям сезона.',
+        rule: 'Условие: вес 60–90, чистота корма от 60%, усталость не выше 55%.'
+      },
+      {
+        id: 'red',
+        name: 'Красная пломба',
+        subtitle: 'Bellota Ibérico',
+        color: '#b83227',
+        coat: 0x3f2a22,
+        summary: 'Пойдёт на хамон bellota смешанного профиля — достойный результат с небольшими компромиссами.',
+        rule: 'Условие: вес 45–90, балл 55–79, без перебора по мусору.'
+      },
+      {
+        id: 'green',
+        name: 'Зелёная / Белая',
+        subtitle: 'Cebo de Campo / Базовая',
+        color: '#2e7d4b',
+        coat: 0x4f3a2e,
+        summary: 'Пойдёт в категорию cebo de campo — выгульный профиль с базовым откормом.',
+        rule: 'Условие: вес 40–90, ниже порога красной пломбы.'
+      },
+      {
+        id: 'underfed',
+        name: 'Недокорм',
+        subtitle: 'Побочный исход · Некондиция',
+        color: '#6b7280',
+        coat: 0x5c524b,
+        summary: 'Не прошла по массе — не добрала норму за сезон и не попадает в основную категорию.',
+        rule: 'Порог: итоговый вес ниже 40.'
+      },
+      {
+        id: 'overfed',
+        name: 'Перекорм',
+        subtitle: 'Побочный исход · Сбой баланса',
+        color: '#b45309',
+        coat: 0x6b452e,
+        summary: 'Перебор по массе или слишком много лишнего/грязного добора — сбой кондиции.',
+        rule: 'Порог: вес выше 90 или доля мусора выше 40%.'
+      }
+    ];
+
+    function loadCounts() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === 'object') ? obj : {};
+      } catch {
+        return {};
+      }
+    }
+    function saveCounts(obj) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch {}
+    }
+    const outcomeCounts = loadCounts();
+
+    // =========================================================================
+    // 2. THREE.JS SCENE INIT
+    // =========================================================================
+    const viewport = document.getElementById('viewport');
+    const canvas = document.getElementById('three-canvas');
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    } catch (e1) {
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+      } catch (e2) {
+        document.getElementById('webgl-fallback').style.display = 'flex';
+        throw e2;
+      }
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    const bgAutumn = new THREE.Color(0xd5a46c);
+    const bgLate = new THREE.Color(0x8c979e);
+    const bgWinter = new THREE.Color(0x6e7b85);
+    scene.background = bgAutumn.clone();
+    scene.fog = new THREE.FogExp2(0xd5a46c, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(48, Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight), 0.1, 130);
+
+    function resizeRenderer() {
+      const w = Math.max(1, viewport.clientWidth || window.innerWidth);
+      const h = Math.max(1, viewport.clientHeight || window.innerHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    resizeRenderer();
+    if (window.ResizeObserver) new ResizeObserver(resizeRenderer).observe(viewport);
+    window.addEventListener('resize', resizeRenderer);
+    window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 150));
+
+    const hemiLight = new THREE.HemisphereLight(0xffebd0, 0x4d3622, 1.05);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xffcf87, 1.45);
+    sunLight.position.set(14, 22, 10);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    const sd = 20;
+    sunLight.shadow.camera.left = -sd;
+    sunLight.shadow.camera.right = sd;
+    sunLight.shadow.camera.top = sd;
+    sunLight.shadow.camera.bottom = -sd;
+    scene.add(sunLight);
+
+    // =========================================================================
+    // 3. 3D PIG RIG
+    // =========================================================================
+    function createPigRig(spec, opts = {}) {
+      const root = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({
+        color: spec.coatColor ?? spec.coat ?? 0x2a2220,
+        roughness: opts.glossy ? 0.36 : 0.78,
+        metalness: 0.05
+      });
+      const earMat = new THREE.MeshStandardMaterial({ color: spec.earTone ?? 0x221a18, roughness: 0.84 });
+      const snoutMat = new THREE.MeshStandardMaterial({ color: spec.snoutColor ?? 0x7a5446, roughness: 0.6 });
+      const hoofMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.5 });
+
+      const bodyGeo = new THREE.SphereGeometry(0.7, 22, 16);
+      bodyGeo.scale(1.36, 0.92, 0.96);
+      const body = new THREE.Mesh(bodyGeo, coatMat);
+      body.position.set(0, 0.84, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      root.add(body);
+
+      const rump = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 12), coatMat);
+      rump.position.set(-0.52, 0.86, 0);
+      rump.castShadow = true;
+      root.add(rump);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0.84, 0.82, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 14), coatMat);
+      head.scale.set(1.18, 0.94, 0.94);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.34, 12), snoutMat);
+      snout.rotation.z = -Math.PI / 2;
+      snout.position.set(0.4, -0.05, 0);
+      snout.castShadow = true;
+      headGroup.add(snout);
+
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+      [-1, 1].forEach(s => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), eyeMat);
+        eye.position.set(0.28, 0.14, s * 0.22);
+        headGroup.add(eye);
+      });
+
+      const earScale = spec.earScale ?? 1.05;
+      [-1, 1].forEach(s => {
+        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.32 * earScale, 0.08, 0.22 * earScale), earMat);
+        ear.position.set(0.02, 0.24, s * 0.3);
+        ear.rotation.z = -0.52;
+        ear.rotation.x = s * 0.34;
+        ear.castShadow = true;
+        headGroup.add(ear);
+      });
+      root.add(headGroup);
+
+      const legs = [];
+      [[0.48, 0.34], [-0.46, 0.34], [0.48, -0.34], [-0.46, -0.34]].forEach(([lx, lz]) => {
+        const lg = new THREE.Group();
+        lg.position.set(lx, 0.54, lz);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.5, 9), coatMat);
+        leg.position.y = -0.22;
+        leg.castShadow = true;
+        lg.add(leg);
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 9), hoofMat);
+        hoof.position.y = -0.47;
+        lg.add(hoof);
+        root.add(lg);
+        legs.push(lg);
+      });
+
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 7, 12, Math.PI * 1.4), coatMat);
+      tail.position.set(-1.0, 1.0, 0);
+      tail.rotation.y = Math.PI / 2;
+      root.add(tail);
+
+      let marker = null;
+      if (opts.isPlayer) {
+        marker = new THREE.Group();
+        const chev = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.46, 4),
+          new THREE.MeshBasicMaterial({ color: 0xffe27a })
+        );
+        chev.rotation.x = Math.PI;
+        chev.position.y = 2.35;
+        marker.add(chev);
+
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.75, 0.92, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffe27a, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.09;
+        marker.add(halo);
+        root.add(marker);
+      }
+
+      if (opts.tagColor) {
+        const tag = new THREE.Mesh(
+          new THREE.TorusGeometry(0.54, 0.06, 10, 24),
+          new THREE.MeshStandardMaterial({ color: opts.tagColor, roughness: 0.35, metalness: 0.25 })
+        );
+        tag.rotation.y = Math.PI / 2;
+        tag.position.set(0.56, 0.84, 0);
+        root.add(tag);
+      }
+
+      function setCondition(fatness, qualityGloss = 0.45, resting = false) {
+        body.scale.set(1 + fatness * 0.22, (1 + fatness * 0.36) * (resting ? 0.86 : 1), 1 + fatness * 0.44);
+        rump.scale.set(1 + fatness * 0.26, 1 + fatness * 0.24, 1 + fatness * 0.32);
+        const yOff = resting ? -0.34 : 0;
+        body.position.y = 0.84 + Math.max(0, fatness) * 0.1 + yOff;
+        rump.position.y = 0.86 + yOff;
+        headGroup.position.y = 0.82 + yOff;
+        legs.forEach(l => { l.visible = !resting; });
+        coatMat.roughness = THREE.MathUtils.clamp(0.86 - qualityGloss * 0.46, 0.32, 0.94);
+      }
+
+      return { root, legs, headGroup, marker, setCondition };
+    }
+
+    // =========================================================================
+    // 4. TERRAIN, OAKS, MUD, FROST, RAIN & BREATH
+    // =========================================================================
+    const WORLD_RADIUS = 17.5;
+    const terrainY = (x, z) =>
+      Math.sin(x * 0.14) * Math.cos(z * 0.14) * 0.36 + Math.sin(x * 0.08 + z * 0.1) * 0.2;
+
+    const groundGeo = new THREE.PlaneGeometry(54, 54, 48, 48);
+    groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      gPos.setY(i, terrainY(gPos.getX(i), gPos.getZ(i)));
+    }
+    groundGeo.computeVertexNormals();
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x82703d, roughness: 0.92 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const frostMat = new THREE.MeshBasicMaterial({
+      color: 0xe6f0f7,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const frostRing = new THREE.Mesh(new THREE.RingGeometry(11.5, 25, 40), frostMat);
+    frostRing.rotation.x = -Math.PI / 2;
+    frostRing.position.y = 0.06;
+    scene.add(frostRing);
+
+    const targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffe27a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    targetRing.rotation.x = -Math.PI / 2;
+    targetRing.visible = false;
+    scene.add(targetRing);
+
+    const mudPuddles = [
+      { x: -3.8, z: 1.5, r: 2.2 },
+      { x: 5.2, z: -3.4, r: 2.1 },
+      { x: 0.6, z: -8.6, r: 2.3 }
+    ];
+    const mudMat = new THREE.MeshStandardMaterial({ color: 0x3b271a, roughness: 0.16, metalness: 0.28 });
+    const mudRimMat = new THREE.MeshStandardMaterial({ color: 0x6e5f4f, roughness: 0.95 });
+    const rippleMat = new THREE.MeshBasicMaterial({ color: 0x9c8266, side: THREE.DoubleSide, transparent: true, opacity: 0.38 });
+    const mudRipples = [];
+    mudPuddles.forEach((p, idx) => {
+      const py = terrainY(p.x, p.z) + 0.07;
+      const rim = new THREE.Mesh(new THREE.RingGeometry(p.r - 0.18, p.r + 0.26, 26), mudRimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.set(p.x, py, p.z);
+      scene.add(rim);
+
+      const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 24), mudMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(p.x, py + 0.02, p.z);
+      m.receiveShadow = true;
+      scene.add(m);
+
+      const rip = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 22), rippleMat.clone());
+      rip.rotation.x = -Math.PI / 2;
+      rip.position.set(p.x, py + 0.04, p.z);
+      scene.add(rip);
+      mudRipples.push({ mesh: rip, phase: idx * 2.1 });
+    });
+
+    const trees = [];
+    const treeSpecs = [
+      [-5.2, -3.5, 1.08, 'encina'], [5.4, -1.8, 1.12, 'alcornoque'], [-5.8, 5.2, 0.98, 'encina'],
+      [6.1, 4.4, 1.06, 'encina'], [-0.6, -6.2, 1.24, 'alcornoque'], [-9.8, -6.8, 1.2, 'encina'],
+      [9.6, -7.2, 1.18, 'encina'], [-10.8, 2.0, 1.08, 'alcornoque'], [10.4, 1.6, 1.12, 'encina'],
+      [-2.8, 10.4, 1.12, 'encina'], [7.4, 9.8, 1.06, 'alcornoque'], [-8.2, 9.6, 1.04, 'encina']
+    ];
+    const encinaBark = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.95 });
+    const corkBark = new THREE.MeshStandardMaterial({ color: 0x6e4f37, roughness: 0.92 });
+    const canopyDark = new THREE.MeshStandardMaterial({ color: 0x2f4d29, roughness: 0.88 });
+    const canopyMid = new THREE.MeshStandardMaterial({ color: 0x3e5e32, roughness: 0.86 });
+
+    treeSpecs.forEach(([tx, tz, sc, kind], idx) => {
+      const g = new THREE.Group();
+      g.position.set(tx, terrainY(tx, tz), tz);
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32 * sc, 0.52 * sc, 2.8 * sc, 9),
+        kind === 'alcornoque' ? corkBark : encinaBark
+      );
+      trunk.position.y = 1.35 * sc;
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      g.add(trunk);
+
+      [[0, 3.3 * sc, 0, 2.35 * sc], [-1.2 * sc, 2.9 * sc, 0.7 * sc, 1.65 * sc], [1.2 * sc, 3.0 * sc, -0.6 * sc, 1.7 * sc]].forEach(([lx, ly, lz, lr], li) => {
+        const c = new THREE.Mesh(new THREE.DodecahedronGeometry(lr, 1), (idx + li) % 2 === 0 ? canopyDark : canopyMid);
+        c.position.set(lx, ly, lz);
+        c.scale.y = 0.6;
+        c.castShadow = true;
+        c.receiveShadow = true;
+        g.add(c);
+      });
+      scene.add(g);
+      trees.push({ x: tx, z: tz, r: 0.9 * sc });
+    });
+
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x82796e, roughness: 0.92 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x52632f, roughness: 0.9 });
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 2.6 + Math.random() * 14.5;
+      const x = Math.cos(a) * d;
+      const z = Math.sin(a) * d;
+      if (i % 2 === 0) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + Math.random() * 0.28, 0), rockMat);
+        rock.position.set(x, terrainY(x, z) + 0.09, z);
+        rock.scale.y = 0.52;
+        rock.castShadow = true;
+        scene.add(rock);
+      } else {
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 5), grassMat);
+        tuft.position.set(x, terrainY(x, z) + 0.18, z);
+        scene.add(tuft);
+      }
+    }
+
+    const rainCount = 120;
+    const rainGeo = new THREE.BufferGeometry();
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 32;
+      rainPos[i * 3 + 1] = Math.random() * 14;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 32;
+    }
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({ color: 0xc2d5e6, size: 0.14, transparent: true, opacity: 0.0 });
+    scene.add(new THREE.Points(rainGeo, rainMat));
+
+    const breathGroup = new THREE.Group();
+    scene.add(breathGroup);
+    const breathMat = new THREE.MeshBasicMaterial({ color: 0xeef4f8, transparent: true, opacity: 0.45 });
+    const breathParticles = [];
+    function spawnBreath(x, y, z, yaw) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), breathMat.clone());
+      m.position.set(x + Math.cos(yaw) * 1.15, y + 0.85, z - Math.sin(yaw) * 1.15);
+      breathGroup.add(m);
+      breathParticles.push({ mesh: m, life: 0.9, vy: 0.65, vx: Math.cos(yaw) * 0.35, vz: -Math.sin(yaw) * 0.35 });
+    }
+
+    // =========================================================================
+    // 5. FORAGE ITEMS & LEAF PILES
+    // =========================================================================
+    const forageGroup = new THREE.Group();
+    scene.add(forageGroup);
+
+    const popupsLayer = document.getElementById('popups-layer');
+    const popups = [];
+    function spawnPopup(text, x, y, z, color = '#ffe494') {
+      const el = document.createElement('div');
+      el.className = 'world-popup';
+      el.textContent = text;
+      el.style.color = color;
+      popupsLayer.appendChild(el);
+      popups.push({ el, pos: new THREE.Vector3(x, y + 0.8, z), life: 1.0 });
+    }
+
+    const ripeNutMat = new THREE.MeshStandardMaterial({ color: 0x7c3e18, roughness: 0.32, metalness: 0.1 });
+    const ripeCapMat = new THREE.MeshStandardMaterial({ color: 0xc99642, roughness: 0.7 });
+    const herbMat = new THREE.MeshStandardMaterial({ color: 0x4b8a42, roughness: 0.75 });
+    const shroomCapMat = new THREE.MeshStandardMaterial({ color: 0xb86e3c, roughness: 0.65 });
+    const trashMat = new THREE.MeshStandardMaterial({ color: 0x62666b, roughness: 0.85 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xa66e2c, roughness: 0.88, side: THREE.DoubleSide });
+
+    let items = [];
+    let leafPiles = [];
+
+    function makeItemMesh(type) {
+      const g = new THREE.Group();
+      if (type === 'ripe') {
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.21, 9, 7), ripeNutMat);
+        nut.scale.y = 1.35;
+        nut.position.y = 0.2;
+        nut.castShadow = true;
+        g.add(nut);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.23, 0.13, 9), ripeCapMat);
+        cap.position.y = 0.36;
+        g.add(cap);
+      } else if (type === 'herb') {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.24, 6), herbMat);
+        stem.position.y = 0.12;
+        g.add(stem);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), shroomCapMat);
+        cap.scale.y = 0.5;
+        cap.position.y = 0.26;
+        g.add(cap);
+      } else {
+        const twig = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.18), trashMat);
+        twig.position.y = 0.1;
+        twig.rotation.y = Math.random() * Math.PI;
+        twig.castShadow = true;
+        g.add(twig);
+      }
+      return g;
+    }
+
+    function freeSpot(minR, maxR) {
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = minR + Math.random() * (maxR - minR);
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        if (!trees.some(t => Math.hypot(t.x - x, t.z - z) < t.r + 0.9)) return { x, z };
+      }
+      return { x: 2.0, z: -2.0 };
+    }
+
+    function spawnItem(type, x, z, hidden = false) {
+      const mesh = makeItemMesh(type);
+      mesh.position.set(x, terrainY(x, z), z);
+      mesh.visible = !hidden;
+      forageGroup.add(mesh);
+      items.push({ type, x, z, hidden, eaten: false, mesh });
+    }
+
+    function populateDehesa() {
+      while (forageGroup.children.length) forageGroup.remove(forageGroup.children[0]);
+      items = [];
+      leafPiles = [];
+
+      spawnItem('ripe', 0.4, 0.2, false);
+      spawnItem('ripe', -1.4, -0.6, false);
+      spawnItem('herb', 1.8, -0.4, false);
+      spawnItem('trash', -1.6, 1.8, false);
+
+      [[-2.4, -2.0], [2.6, -2.2], [0.8, 4.4], [-4.5, -6.0]].forEach(([px, pz]) => {
+        const pile = new THREE.Group();
+        pile.position.set(px, terrainY(px, pz) + 0.04, pz);
+        for (let k = 0; k < 5; k++) {
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.2, 5), leafMat);
+          leaf.position.set((Math.random() - 0.5) * 0.8, 0.08, (Math.random() - 0.5) * 0.8);
+          leaf.rotation.y = Math.random() * Math.PI;
+          pile.add(leaf);
+        }
+        forageGroup.add(pile);
+        leafPiles.push({ x: px, z: pz, cleared: false, mesh: pile });
+        spawnItem('ripe', px + 0.2, pz - 0.1, true);
+        spawnItem('ripe', px - 0.25, pz + 0.18, true);
+      });
+
+      const rb = selectedArea.ripeBias;
+      const hb = selectedArea.herbBias;
+      for (let i = 0; i < 48; i++) {
+        const { x, z } = freeSpot(2.5, WORLD_RADIUS - 1.5);
+        const r = Math.random();
+        const type = r < rb ? 'ripe' : (r < rb + hb ? 'herb' : 'trash');
+        spawnItem(type, x, z, false);
+      }
+    }
+
+    function spawnFoodWave(monthIdx) {
+      const ripeCount = monthIdx <= 1 ? 10 : (monthIdx <= 3 ? 7 : 4);
+      const herbCount = monthIdx <= 1 ? 4 : 3;
+      const trashCount = 2;
+
+      for (let i = 0; i < ripeCount; i++) {
+        const tree = trees[Math.floor(Math.random() * trees.length)];
+        const a = Math.random() * Math.PI * 2;
+        const d = tree.r + 1.0 + Math.random() * 2.4;
+        const x = THREE.MathUtils.clamp(tree.x + Math.cos(a) * d, -WORLD_RADIUS + 1.5, WORLD_RADIUS - 1.5);
+        const z = THREE.MathUtils.clamp(tree.z + Math.sin(a) * d, -WORLD_RADIUS + 1.5, WORLD_RADIUS - 1.5);
+        spawnItem('ripe', x, z, false);
+      }
+      for (let i = 0; i < herbCount; i++) {
+        const { x, z } = freeSpot(2.5, WORLD_RADIUS - 1.5);
+        spawnItem('herb', x, z, false);
+      }
+      for (let i = 0; i < trashCount; i++) {
+        const { x, z } = freeSpot(2.5, WORLD_RADIUS - 1.5);
+        spawnItem('trash', x, z, false);
+      }
+      spawnPopup(monthIdx <= 1 ? '🌰 Новый урожай!' : '🌧️ Опали жёлуди', state.x, terrainY(state.x, state.z) + 1.4, state.z, '#ffe27a');
+    }
+
+    // =========================================================================
+    // 6. RIVAL AI PIGS
+    // =========================================================================
+    const rivals = [];
+    function initRivals() {
+      rivals.forEach(r => scene.remove(r.rig.root));
+      rivals.length = 0;
+      const specs = [
+        { x: -7.5, z: -2.0, coat: 0x3b2a22, speed: 2.35, sectorAngle: Math.PI * 0.85 },
+        { x: 7.2, z: -4.2, coat: 0x523728, speed: 2.15, sectorAngle: -Math.PI * 0.25 },
+        { x: 2.8, z: 7.5, coat: 0x2c2320, speed: 2.45, sectorAngle: Math.PI * 0.45 }
+      ];
+      specs.forEach((sp, idx) => {
+        const rig = createPigRig({ coatColor: sp.coat, earTone: 0x201714, snoutColor: 0x735042 }, { isPlayer: false });
+        rig.root.position.set(sp.x, terrainY(sp.x, sp.z), sp.z);
+        scene.add(rig.root);
+        rivals.push({
+          id: idx, x: sp.x, z: sp.z, yaw: Math.random() * Math.PI * 2,
+          speed: sp.speed, sectorAngle: sp.sectorAngle,
+          rig, walk: 0, wait: 0, eaten: 0, restTimer: 0, mudCooldown: 8 + Math.random() * 10,
+          targetItem: null, targetMud: null, roamX: sp.x, roamZ: sp.z
+        });
+      });
+    }
+
+    // =========================================================================
+    // 7. PLAYER STATE, PACE SWITCHER & CONTROLS
+    // =========================================================================
+    let selectedArea = GRAZING_AREAS[0];
+    let pigRig = null;
+    let phase = 'prep';
+    let state = {
+      x: 0, z: 2.4, yaw: Math.PI / 2,
+      targetX: null, targetZ: null,
+      elapsed: 0, lastMonthIdx: 0,
+      moveTime: 0, restTime: 0,
+      pace: 'steady',
+      fatigue: 0,
+      fatigueFloor: 0,
+      exhaustedLock: false,
+      collapseCount: 0,
+      cooldownTimer: 0,
+      hungerTimer: 0,
+      hungerWarned: false,
+      weightBurn: 0,
+      dyingTimer: 0,
+      deathCause: null,
+      recoilTimer: 0,
+      ripeCount: 0, herbCount: 0, trashCount: 0,
+      walkCycle: 0
+    };
+
+    function currentWeight() {
+      const base = 32;
+      const gain = state.ripeCount * 5.2 + state.herbCount * 2.2 + state.trashCount * 3.8;
+      const burn = state.weightBurn;
+      return Math.round(THREE.MathUtils.clamp(base + gain - burn, 0, 120));
+    }
+
+    const paceButtons = Array.from(document.querySelectorAll('.pace-btn'));
+    function setPace(pace) {
+      state.pace = pace;
+      if (pace === 'rest') {
+        state.targetX = null;
+        state.targetZ = null;
+        targetRing.visible = false;
+      }
+      paceButtons.forEach(btn => btn.classList.toggle('is-active', btn.dataset.pace === pace));
+    }
+    paceButtons.forEach(btn => btn.addEventListener('click', () => setPace(btn.dataset.pace)));
+
+    const keys = new Set();
+    window.addEventListener('keydown', e => keys.add(e.key.toLowerCase()));
+    window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    const joyVec = { x: 0, y: 0, active: false, id: null };
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec.x = dx / maxR;
+      joyVec.y = dy / maxR;
+    }
+    joyZone.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      joyVec.active = true; joyVec.id = e.pointerId;
+      joyZone.setPointerCapture(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    joyZone.addEventListener('pointermove', e => {
+      if (!joyVec.active || e.pointerId !== joyVec.id) return;
+      e.stopPropagation();
+      updateJoystick(e.clientX, e.clientY);
+    });
+    function releaseJoystick() {
+      joyVec.active = false; joyVec.id = null; joyVec.x = 0; joyVec.y = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    }
+    joyZone.addEventListener('pointerup', releaseJoystick);
+    joyZone.addEventListener('pointercancel', releaseJoystick);
+
+    let camYaw = 0, camPitch = 0.64, isDragging = false, lastX = 0, lastY = 0, movedTotal = 0;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+
+    canvas.addEventListener('pointerdown', e => {
+      isDragging = true; lastX = e.clientX; lastY = e.clientY; movedTotal = 0;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      movedTotal += Math.hypot(dx, dy);
+      if (movedTotal > 12) {
+        camYaw -= dx * 0.006;
+        camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.005, 0.36, 1.15);
+      }
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', e => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (movedTotal < 12 && phase === 'forage' && !state.deathCause) {
+        const rect = canvas.getBoundingClientRect();
+        ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObject(ground);
+        if (hits.length) {
+          const p = hits[0].point;
+          const r = Math.min(Math.hypot(p.x, p.z), WORLD_RADIUS);
+          const ang = Math.atan2(p.z, p.x);
+          state.targetX = Math.cos(ang) * r;
+          state.targetZ = Math.sin(ang) * r;
+          if (state.pace === 'rest') setPace('steady');
+          targetRing.position.set(state.targetX, terrainY(state.targetX, state.targetZ) + 0.08, state.targetZ);
+          targetRing.visible = true;
+        }
+      }
+    });
+
+    function mountPig(area) {
+      if (pigRig) scene.remove(pigRig.root);
+      pigRig = createPigRig(area, { isPlayer: true });
+      pigRig.root.position.set(state.x, terrainY(state.x, state.z), state.z);
+      pigRig.root.rotation.y = state.yaw;
+      scene.add(pigRig.root);
+      groundMat.color.setHex(area.groundHex);
+      document.getElementById('hud-zone-badge').textContent = `${area.icon} ${area.name}`;
+    }
+
+    function updateStatsUI() {
+      document.getElementById('stat-weight').textContent = `⚖️ Вес: ${currentWeight()} кг`;
+      document.getElementById('stat-acorns').textContent = `🌰 ${state.ripeCount}`;
+      document.getElementById('stat-herbs').textContent = `🌿 ${state.herbCount}`;
+      document.getElementById('stat-trash').textContent = `🪨 ${state.trashCount}`;
+      document.getElementById('fatigue-fill').style.width = `${Math.round(state.fatigue)}%`;
+    }
+
+    let seasonIndex = 0;
+    function startSeason() {
+      selectedArea = GRAZING_AREAS[seasonIndex % GRAZING_AREAS.length];
+      seasonIndex++;
+      phase = 'forage';
+      state.x = 0; state.z = 2.4; state.yaw = Math.PI / 2;
+      state.targetX = null; state.targetZ = null;
+      state.elapsed = 0; state.lastMonthIdx = 0; state.moveTime = 0; state.restTime = 0;
+      state.fatigue = 0; state.fatigueFloor = 0; state.exhaustedLock = false; state.collapseCount = 0; state.cooldownTimer = 0; state.hungerTimer = 0; state.hungerWarned = false; state.weightBurn = 0; state.dyingTimer = 0; state.deathCause = null; state.recoilTimer = 0;
+      state.ripeCount = 0; state.herbCount = 0; state.trashCount = 0;
+      setPace('steady');
+      targetRing.visible = false;
+
+      populateDehesa();
+      initRivals();
+      mountPig(selectedArea);
+      updateStatsUI();
+
+      document.getElementById('prep-overlay').classList.remove('active');
+      document.getElementById('season-pill').style.display = 'inline-flex';
+      document.getElementById('btn-finish').style.display = 'inline-flex';
+      document.getElementById('live-stats').classList.add('active');
+      joyZone.classList.add('active');
+      document.getElementById('pace-switcher').classList.add('active');
+    }
+
+    function backToPrep() {
+      phase = 'prep';
+      state.x = 0; state.z = 2.4; state.weightBurn = 0;
+      document.getElementById('report-modal').classList.remove('active');
+      document.getElementById('prep-overlay').classList.add('active');
+      document.getElementById('season-pill').style.display = 'none';
+      document.getElementById('btn-finish').style.display = 'none';
+      document.getElementById('live-stats').classList.remove('active');
+      joyZone.classList.remove('active');
+      document.getElementById('pace-switcher').classList.remove('active');
+      mountPig(selectedArea);
+    }
+
+    // =========================================================================
+    // 8. EVALUATION (5 OUTCOMES + SINGLE MAIN REASON & TIP) & ALBUM COUNTERS
+    // =========================================================================
+    function evaluateSeason() {
+      phase = 'report';
+      joyZone.classList.remove('active');
+      document.getElementById('pace-switcher').classList.remove('active');
+      document.getElementById('live-stats').classList.remove('active');
+      targetRing.visible = false;
+
+      const weight = currentWeight();
+      const totalEaten = state.ripeCount + state.herbCount + state.trashCount;
+      const cleanPct = totalEaten > 0 ? Math.round((state.ripeCount / totalEaten) * 100) : 0;
+      const trashPct = totalEaten > 0 ? Math.round((state.trashCount / totalEaten) * 100) : 0;
+      const fatigue = Math.round(state.fatigue);
+
+      // Simple score formula shown transparently to the player
+      const score = Math.round(weight * 0.6 + state.ripeCount * 4.5 - state.trashCount * 5 - fatigue * 0.28);
+
+      let outId = 'green';
+      let reason = '';
+      let tip = '';
+
+      if (weight < 40) {
+        outId = 'underfed';
+        reason = `Вес ${weight} — ниже порога 40.`;
+        tip = 'На следующем выпасе чаще включай «Ровный ход» и собирай кучи под дубами.';
+      } else if (weight > 90) {
+        outId = 'overfed';
+        reason = `Перебор по весу (${weight} кг при потолке 90 кг).`;
+        tip = 'Чередуй прогулки без еды и привалы, чтобы вовремя сбросить лишний вес.';
+      } else if (weight >= 60 && cleanPct >= 60 && fatigue <= 55 && score >= 75) {
+        outId = 'black';
+        reason = 'Все ключевые пороги выполнены.';
+        tip = 'Отличный баланс: держи тот же ритм «Рывок → Привал».';
+      } else if (score >= 52 && cleanPct >= 42) {
+        outId = 'red';
+        if (cleanPct < 60) {
+          reason = `Чистота корма ${cleanPct}% (для Чёрной нужно от 60%).`;
+          tip = 'Собирай больше желудей и меньше травы/мусора в спешке.';
+        } else if (fatigue > 55) {
+          reason = `Высокая усталость (${fatigue}% при пороге Чёрной 55%).`;
+          tip = 'Чаще переключайся на «Привал» возле лужи с грязью.';
+        } else {
+          reason = `Вес ${weight} (для Чёрной нужно от 60).`;
+          tip = 'Забери ещё 1–2 кучи желудей с помощью «Рывка».';
+        }
+      } else {
+        outId = 'green';
+        if (fatigue > 60) {
+          reason = `Сильная усталость (${fatigue}%) съела часть итога.`;
+          tip = 'Реже держи «Рывок» — береги силы до марта.';
+        } else {
+          reason = `Не хватило доли желудей (${cleanPct}%).`;
+          tip = 'Ищи кучи листьев и обходи крайние участки с мусором.';
+        }
+      }
+
+      const ach = OUTCOMES.find(a => a.id === outId) || OUTCOMES[2];
+      outcomeCounts[ach.id] = (outcomeCounts[ach.id] || 0) + 1;
+      saveCounts(outcomeCounts);
+      updateAlbumCount();
+
+      document.getElementById('report-title').textContent = `${ach.name} (×${outcomeCounts[ach.id]})`;
+      document.getElementById('report-tag-dot').style.background = ach.color;
+      document.getElementById('report-tag-name').textContent = ach.subtitle;
+      document.getElementById('report-summary').textContent = ach.summary;
+
+      document.getElementById('report-metrics').innerHTML = `
+        <div class="metric-box"><strong>⚖️ ${weight}</strong>Итоговый вес (40–90)</div>
+        <div class="metric-box"><strong>🌰 ${cleanPct}%</strong>Чистота желудей</div>
+        <div class="metric-box"><strong>⚡ ${fatigue}%</strong>Усталость</div>
+        <div class="metric-box"><strong>⭐ ${score}</strong>Итоговый балл</div>
+      `;
+      document.getElementById('report-diag').innerHTML = `
+        <div><strong>Причина:</strong> ${reason}</div>
+        <div style="margin-top:3px;"><strong>На следующий раз:</strong> ${tip}</div>
+      `;
+
+      document.getElementById('report-modal').classList.add('active');
+      requestAnimationFrame(() => mountTrophyPreview(document.getElementById('trophy-canvas-wrap'), ach));
+    }
+
+    let trophyAnim = null;
+    function mountTrophyPreview(container, ach) {
+      container.innerHTML = '';
+      if (trophyAnim) cancelAnimationFrame(trophyAnim);
+      const w = Math.max(120, container.clientWidth || 180);
+      const h = Math.max(120, container.clientHeight || 150);
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      r.setSize(w, h);
+      container.appendChild(r.domElement);
+
+      const sc = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(38, w / h, 0.1, 30);
+      cam.position.set(2.3, 1.7, 3.0);
+      cam.lookAt(0, 0.8, 0);
+      sc.add(new THREE.AmbientLight(0xffe7bd, 1.2));
+      const key = new THREE.DirectionalLight(0xffd28a, 1.3);
+      key.position.set(3, 5, 4);
+      sc.add(key);
+
+      const rig = createPigRig({ coatColor: ach.coat, earTone: ach.coat, snoutColor: 0x875f4e }, { glossy: ach.id === 'black' || ach.id === 'red', tagColor: ach.color });
+      const fat = ach.id === 'underfed' ? -0.22 : (ach.id === 'overfed' ? 0.52 : (ach.id === 'black' ? 0.34 : 0.18));
+      rig.setCondition(fat, ach.id === 'black' ? 0.92 : 0.5, false);
+      sc.add(rig.root);
+
+      const loop = () => {
+        trophyAnim = requestAnimationFrame(loop);
+        rig.root.rotation.y += 0.015;
+        r.render(sc, cam);
+      };
+      loop();
+    }
+
+    function renderPrepChips() { return; // disabled
+      const wrap = document.getElementById('zone-chips');
+      wrap.innerHTML = '';
+      GRAZING_AREAS.forEach(a => {
+        const el = document.createElement('div');
+        el.className = 'zone-chip' + (a.id === selectedArea.id ? ' selected' : '');
+        el.innerHTML = `<span class="chip-tag">${a.badge}</span><span class="chip-name">${a.icon} ${a.name}</span><span class="chip-desc">${a.desc}</span>`;
+        el.addEventListener('click', () => {
+          selectedArea = a;
+                mountPig(a);
+        });
+        wrap.appendChild(el);
+      });
+    }
+
+    function updateAlbumCount() {
+      const opened = OUTCOMES.filter(o => (outcomeCounts[o.id] || 0) > 0).length;
+      document.getElementById('album-count').textContent = opened;
+      document.getElementById('album-progress-text').textContent = `${opened} / ${OUTCOMES.length}`;
+    }
+
+    function openAlbum() {
+      const grid = document.getElementById('album-grid');
+      grid.innerHTML = '';
+      let first = OUTCOMES[0];
+      OUTCOMES.forEach(ach => {
+        const cnt = outcomeCounts[ach.id] || 0;
+        const ok = cnt > 0;
+        if (ok && first === OUTCOMES[0] && (outcomeCounts[first.id] || 0) === 0) first = ach;
+        const slot = document.createElement('div');
+        slot.className = 'album-slot ' + (ok ? 'unlocked' : 'locked');
+        slot.innerHTML = `
+          <div class="top">
+            <span class="top-left"><span class="tag-dot" style="background:${ach.color}"></span><span>${ach.name}</span></span>
+            <span class="cnt">×${cnt}</span>
+          </div>
+          <div class="desc">${ach.subtitle}</div>
+        `;
+        slot.addEventListener('click', () => inspectAlbum(ach));
+        grid.appendChild(slot);
+      });
+      document.getElementById('album-modal').classList.add('active');
+      inspectAlbum(first);
+    }
+
+    function inspectAlbum(ach) {
+      const cnt = outcomeCounts[ach.id] || 0;
+      document.getElementById('album-inspect-title').textContent = `${ach.name} (×${cnt})`;
+      document.getElementById('album-inspect-desc').textContent = ach.summary;
+      document.getElementById('album-inspect-rule').textContent = ach.rule;
+      requestAnimationFrame(() => mountTrophyPreview(document.getElementById('album-canvas-wrap'), ach));
+    }
+
+    document.getElementById('btn-start-season').addEventListener('click', () => { ensureAudio(); startSeason(); });
+
+    // Single sound: synthesized pig grunt ONLY on eating (toggleable)
+    let soundEnabled = true;
+    let audioCtx = null;
+    function ensureAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch {}
+    }
+    function playPigGrunt(pitch = 1.0) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      try {
+        const now = audioCtx.currentTime;
+        // Two-syllable nasal oink/grunt using sawtooth + lowpass filter
+        [0, 0.11].forEach((offset, i) => {
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          const baseF = (i === 0 ? 185 : 145) * pitch;
+          osc.frequency.setValueAtTime(baseF, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 0.72, now + offset + 0.09);
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(620 * pitch, now + offset);
+          filter.Q.setValueAtTime(2.6, now + offset);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.linearRampToValueAtTime(0.32, now + offset + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.095);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.1);
+        });
+      } catch {}
+    }
+
+    function playTone(freq, dur = 0.09, type = 'triangle', vol = 0.24) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    const btnSound = document.getElementById('btn-sound');
+    btnSound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) playTone(520, 0.08, 'sine', 0.25);
+    });
+
+    const exitModal = document.getElementById('confirm-exit-modal');
+    document.getElementById('exit-cancel').addEventListener('click', () => {
+      exitModal.classList.remove('active');
+    });
+    document.getElementById('exit-confirm').addEventListener('click', () => {
+      exitModal.classList.remove('active');
+      backToPrep();
+    });
+    const starvedModal = document.getElementById('starved-modal');
+    document.getElementById('starved-restart').addEventListener('click', () => {
+      starvedModal.classList.remove('active');
+      backToPrep();
+    });
+    const exhaustedModal = document.getElementById('exhausted-modal');
+    document.getElementById('exhausted-restart').addEventListener('click', () => {
+      exhaustedModal.classList.remove('active');
+      backToPrep();
+    });
+
+    document.getElementById('btn-finish').addEventListener('click', () => {
+      exitModal.classList.add('active');
+    });
+    document.getElementById('btn-album').addEventListener('click', openAlbum);
+        let endReturnModal = null;
+    document.getElementById('album-close').addEventListener('click', () => {
+      document.getElementById('album-modal').classList.remove('active');
+      if (endReturnModal) {
+        endReturnModal.classList.add('active');
+        endReturnModal = null;
+      }
+    });
+    document.getElementById('report-again').addEventListener('click', backToPrep);
+    document.getElementById('report-open-album').addEventListener('click', () => {
+      endReturnModal = document.getElementById('report-modal');
+      endReturnModal.classList.remove('active');
+      openAlbum();
+    });
+    document.getElementById('starved-open-album').addEventListener('click', () => {
+      endReturnModal = starvedModal;
+      endReturnModal.classList.remove('active');
+      openAlbum();
+    });
+    document.getElementById('exhausted-open-album').addEventListener('click', () => {
+      endReturnModal = exhaustedModal;
+      endReturnModal.classList.remove('active');
+      openAlbum();
+    });
+
+    // =========================================================================
+    // 9. MAIN ANIMATION LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    let breathTimer = 0;
+    let uiTimer = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (phase === 'forage' && pigRig) {
+        state.elapsed += dt;
+        const progress = Math.min(1, state.elapsed / SEASON_DURATION);
+
+        const monthIdx = Math.min(5, Math.floor(progress * 6));
+        document.getElementById('season-month').textContent = MONTHS[monthIdx];
+        document.getElementById('season-weather').textContent = MONTH_WEATHER[monthIdx];
+        document.getElementById('season-fill').style.width = (progress * 100).toFixed(1) + '%';
+        const rem = Math.max(0, Math.ceil(SEASON_DURATION - state.elapsed));
+        document.getElementById('season-time').textContent = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`;
+
+        if (monthIdx > state.lastMonthIdx) {
+          state.lastMonthIdx = monthIdx;
+          spawnFoodWave(monthIdx);
+        }
+
+        const nearMud = mudPuddles.some(p => Math.hypot(p.x - state.x, p.z - state.z) < p.r + 0.9);
+        const restBtn = document.querySelector('.pace-btn[data-pace="rest"]');
+        if (restBtn) restBtn.classList.toggle('near-mud', nearMud && state.pace !== 'rest');
+
+        // Weather transitions
+        if (progress < 0.35) {
+          const t = progress / 0.35;
+          scene.background.copy(bgAutumn);
+          scene.fog.color.copy(bgAutumn);
+          scene.fog.density = 0.020 + t * 0.004;
+          sunLight.intensity = 1.45;
+          groundMat.color.setHex(selectedArea.groundHex);
+          rainMat.opacity = 0;
+          frostMat.opacity = 0;
+        } else if (progress < 0.68) {
+          const t = (progress - 0.35) / 0.33;
+          scene.background.copy(bgAutumn).lerp(bgLate, t);
+          scene.fog.color.copy(scene.background);
+          scene.fog.density = 0.024 + t * 0.012;
+          sunLight.intensity = 1.45 - t * 0.65;
+          groundMat.color.setHex(0x5d5635);
+          rainMat.opacity = 0.65;
+          frostMat.opacity = 0;
+        } else {
+          const t = (progress - 0.68) / 0.32;
+          scene.background.copy(bgLate).lerp(bgWinter, t);
+          scene.fog.color.copy(scene.background);
+          scene.fog.density = 0.036 + t * 0.016;
+          sunLight.intensity = 0.72;
+          groundMat.color.setHex(0x4f5540);
+          rainMat.opacity = 0.15;
+          frostMat.opacity = t * 0.42;
+
+          breathTimer += dt;
+          if (breathTimer > 1.2) {
+            breathTimer = 0;
+            spawnBreath(state.x, terrainY(state.x, state.z), state.z, state.yaw);
+            rivals.forEach(rv => spawnBreath(rv.x, terrainY(rv.x, rv.z), rv.z, rv.yaw));
+          }
+        }
+
+        // Input
+        let mx = 0, mz = 0;
+        if (keys.has('w') || keys.has('arrowup')) mz -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) mz += 1;
+        if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+        if (keys.has('d') || keys.has('arrowright')) mx += 1;
+        if (joyVec.active && (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08)) {
+          mx = joyVec.x; mz = joyVec.y;
+        }
+
+        let dirX = 0, dirZ = 0;
+        if (mx !== 0 || mz !== 0) {
+          if (state.pace === 'rest') setPace('steady');
+          state.targetX = null; state.targetZ = null;
+          targetRing.visible = false;
+          const s = Math.sin(camYaw), c = Math.cos(camYaw);
+          dirX = mx * c + mz * s;
+          dirZ = -mx * s + mz * c;
+          const len = Math.hypot(dirX, dirZ) || 1;
+          dirX /= len; dirZ /= len;
+        } else if (state.pace !== 'rest' && state.targetX !== null && state.targetZ !== null) {
+          const dx = state.targetX - state.x;
+          const dz = state.targetZ - state.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.28) { dirX = dx / dist; dirZ = dz / dist; }
+          else { state.targetX = null; state.targetZ = null; targetRing.visible = false; }
+        }
+
+        // Dying animation (2.2s collapse before modal)
+        if (state.deathCause) {
+          state.dyingTimer += dt;
+          pigRig.root.rotation.z = Math.min(Math.PI / 2, state.dyingTimer * 2.2);
+          pigRig.root.position.y = terrainY(state.x, state.z) - Math.min(0.28, state.dyingTimer * 0.2);
+          if (state.dyingTimer >= 2.2) {
+            phase = 'dead';
+            joyZone.classList.remove('active');
+            document.getElementById('pace-switcher').classList.remove('active');
+            document.getElementById('live-stats').classList.remove('active');
+            targetRing.visible = false;
+            if (state.deathCause === 'starved') starvedModal.classList.add('active');
+            else exhaustedModal.classList.add('active');
+          }
+          renderer.render(scene, camera);
+          return;
+        }
+
+        const wNow = currentWeight();
+
+        // Hunger timer -> soft fatigue floor (max 35%, resets immediately on eating)
+        state.hungerTimer += dt;
+        if (state.hungerTimer > 28) {
+          state.fatigueFloor = Math.min(35, Math.max(state.fatigueFloor, (state.hungerTimer - 28) * 1.2));
+          if (!state.hungerWarned) {
+            state.hungerWarned = true;
+            spawnPopup('🍽️ Свинья голодная', state.x, terrainY(state.x, state.z) + 1.3, state.z, '#ffcf70');
+            playPigGrunt(1.15);
+            
+          }
+        }
+
+        // Cooldown: collapseCount gradually recovers if player avoids collapsing for 25s
+        if (state.collapseCount > 0 && !state.exhaustedLock) {
+          state.cooldownTimer += dt;
+          if (state.cooldownTimer >= 25) {
+            state.collapseCount = Math.max(0, state.collapseCount - 1);
+            state.cooldownTimer = 0;
+          }
+        }
+
+        // Exhaustion lock at 100% fatigue
+        if (state.fatigue >= 100 && !state.exhaustedLock) {
+          state.collapseCount++;
+          state.cooldownTimer = 0;
+          if (state.collapseCount >= 5) {
+            state.deathCause = 'exhausted';
+            state.dyingTimer = 0;
+            spawnPopup('💤 Переутомление...', state.x, terrainY(state.x, state.z) + 1.3, state.z, '#ff9a8a');
+            playPigGrunt(0.7);
+            
+            return;
+          }
+          state.exhaustedLock = true;
+          setPace('rest');
+          spawnPopup(`💤 Устала — отдых (${state.collapseCount}/5)`, state.x, terrainY(state.x, state.z) + 1.3, state.z, '#ffe27a');
+          playPigGrunt(0.85);
+          
+        }
+        if (state.exhaustedLock && state.fatigue <= Math.max(30, state.fatigueFloor + 2)) {
+          state.exhaustedLock = false;
+        }
+
+        // Balanced overweight penalty: steady walk stays gentle so player can lose weight;
+        // sprint burns weight fast but costs more fatigue when > 90 kg.
+        const weightFactor = Math.max(0.72, 1 - Math.max(0, wNow - 45) * 0.004);
+        const fatiguePenalty = state.fatigue > 80 ? 0.68 : 1;
+        const baseSpeed = state.exhaustedLock ? 0 : (state.pace === 'sprint' ? 7.4 : (state.pace === 'rest' ? 0 : 5.2));
+        const activeSpeed = baseSpeed * weightFactor * fatiguePenalty;
+
+        const collapseMult = 1 + state.collapseCount * 0.08;
+        const overweightSteadyMult = wNow > 90 ? 1.12 : (wNow > 75 ? 1.05 : 1.0);
+        const overweightSprintMult = wNow > 90 ? 1.48 : (wNow > 75 ? 1.18 : 1.0);
+
+        let moved = 0;
+        if ((dirX !== 0 || dirZ !== 0) && activeSpeed > 0) {
+          const nx = state.x + dirX * activeSpeed * dt;
+          const nz = state.z + dirZ * activeSpeed * dt;
+          const r = Math.hypot(nx, nz);
+          const cx = r > WORLD_RADIUS ? (nx / r) * WORLD_RADIUS : nx;
+          const cz = r > WORLD_RADIUS ? (nz / r) * WORLD_RADIUS : nz;
+          if (!trees.some(t => Math.hypot(t.x - cx, t.z - cz) < t.r + 0.55)) {
+            moved = Math.hypot(cx - state.x, cz - state.z);
+            state.x = cx; state.z = cz;
+          }
+          const desiredYaw = Math.atan2(-dirZ, dirX);
+          let diff = desiredYaw - state.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          state.yaw += diff * Math.min(1, dt * 11);
+          state.walkCycle += dt * (state.pace === 'sprint' ? 16 : 11);
+          state.moveTime += dt;
+          const baseDrain = state.pace === 'sprint' ? 12.5 * overweightSprintMult : 4.2 * overweightSteadyMult;
+          state.fatigue = Math.min(100, state.fatigue + baseDrain * collapseMult * dt);
+          const burnRate = state.pace === 'sprint' ? 1.45 : 0.65;
+          state.weightBurn += burnRate * dt;
+          if (Math.random() < dt * 0.25) playPigGrunt(state.pace === 'sprint' ? 1.1 : 0.95);
+          
+        } else if (state.pace === 'rest' || nearMud) {
+          state.restTime += dt;
+          const recover = nearMud ? 26 : 15;
+          state.fatigue = Math.max(state.fatigueFloor, state.fatigue - recover * dt);
+        } else {
+          state.fatigue = Math.max(state.fatigueFloor, state.fatigue - 6 * dt);
+        }
+
+        // Critical starvation check (< 20 kg) -> trigger dying animation
+        if (currentWeight() < 20) {
+          state.deathCause = 'starved';
+          state.dyingTimer = 0;
+          spawnPopup('💀 Истощение...', state.x, terrainY(state.x, state.z) + 1.3, state.z, '#ff9a8a');
+          playPigGrunt(0.7);
+          
+          return;
+        }
+
+        uiTimer += dt;
+        if (uiTimer > 0.15) {
+          uiTimer = 0;
+          updateStatsUI();
+        }
+
+        leafPiles.forEach(pile => {
+          if (!pile.cleared && Math.hypot(pile.x - state.x, pile.z - state.z) < 2.0) {
+            pile.cleared = true;
+            pile.mesh.visible = false;
+            items.forEach(it => {
+              if (it.hidden && !it.eaten && Math.hypot(it.x - pile.x, it.z - pile.z) < 2.4) {
+                it.hidden = false;
+                it.mesh.visible = true;
+              }
+            });
+          }
+        });
+
+        items.forEach(it => {
+          if (!it.eaten && !it.hidden && Math.hypot(it.x - state.x, it.z - state.z) < 1.28) {
+            it.eaten = true;
+            it.mesh.visible = false;
+            if (it.type === 'ripe') {
+              state.ripeCount++;
+              state.hungerTimer = 0;
+              state.hungerWarned = false;
+              state.fatigueFloor = Math.max(0, state.fatigueFloor - 18);
+              spawnPopup('🌰 +1', it.x, terrainY(it.x, it.z), it.z, '#ffe494');
+              playPigGrunt(1.0);
+            } else if (it.type === 'herb') {
+              state.herbCount++;
+              state.hungerTimer = 0;
+              state.hungerWarned = false;
+              state.fatigueFloor = Math.max(0, state.fatigueFloor - 10);
+              spawnPopup('🌿', it.x, terrainY(it.x, it.z), it.z, '#a6f0a2');
+              playPigGrunt(1.0);
+            } else {
+              state.trashCount++;
+              state.recoilTimer = 0.45;
+              spawnPopup('🤢 Мусор', it.x, terrainY(it.x, it.z), it.z, '#ff9a8a');
+              playTone(170, 0.16, 'sawtooth', 0.24);
+              
+            }
+            updateStatsUI();
+          }
+        });
+
+        if (state.recoilTimer > 0) state.recoilTimer -= dt;
+        const bounce = moved > 0 ? Math.abs(Math.sin(state.walkCycle)) * 0.08 : 0;
+        const shake = state.recoilTimer > 0 ? Math.sin(now * 0.05) * 0.2 : 0;
+        pigRig.root.position.set(state.x, terrainY(state.x, state.z) + bounce, state.z);
+        pigRig.root.rotation.y = state.yaw + shake;
+        if (pigRig.marker) {
+          pigRig.marker.children[0].position.y = 2.35 + Math.sin(now * 0.005) * 0.14;
+        }
+        const swing = moved > 0 ? Math.sin(state.walkCycle) * 0.45 : 0;
+        pigRig.legs[0].rotation.z = swing; pigRig.legs[3].rotation.z = swing;
+        pigRig.legs[1].rotation.z = -swing; pigRig.legs[2].rotation.z = -swing;
+
+        const fat = THREE.MathUtils.clamp((currentWeight() - 40) * 0.012, -0.45, 0.58);
+        pigRig.setCondition(fat, 0.55, state.pace === 'rest' || state.exhaustedLock);
+
+        // Rival AI pigs
+        rivals.forEach(rv => {
+          if (rv.wait > 0) { rv.wait -= dt; return; }
+          let target = rv.targetItem;
+          if (!target || target.eaten || target.hidden) {
+            let bestScore = Infinity;
+            target = null;
+            for (const it of items) {
+              if (!it.eaten && !it.hidden && it.type === 'ripe') {
+                const claimed = rivals.some(other => other.id !== rv.id && other.targetItem === it);
+                if (claimed) continue;
+                const d = Math.hypot(it.x - rv.x, it.z - rv.z);
+                if (d < bestScore) { bestScore = d; target = it; }
+              }
+            }
+            rv.targetItem = target;
+          }
+
+          let tx = rv.roamX, tz = rv.roamZ;
+          if (target) { tx = target.x; tz = target.z; }
+          else if (Math.hypot(rv.roamX - rv.x, rv.roamZ - rv.z) < 1.5) {
+            const ang = rv.sectorAngle + (Math.random() - 0.5) * 1.4;
+            const dist = 5 + Math.random() * 9;
+            rv.roamX = Math.cos(ang) * dist;
+            rv.roamZ = Math.sin(ang) * dist;
+            tx = rv.roamX; tz = rv.roamZ;
+          }
+
+          let vx = tx - rv.x, vz = tz - rv.z;
+          const distToTarget = Math.hypot(vx, vz) || 1;
+          vx /= distToTarget; vz /= distToTarget;
+
+          const sepRadius = 2.4;
+          rivals.forEach(other => {
+            if (other.id === rv.id) return;
+            const dx = rv.x - other.x, dz = rv.z - other.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.01 && d < sepRadius) {
+              const push = (sepRadius - d) / sepRadius;
+              vx += (dx / d) * push * 2.2;
+              vz += (dz / d) * push * 2.2;
+            }
+          });
+          {
+            const dx = rv.x - state.x, dz = rv.z - state.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.01 && d < 2.1) {
+              const push = (2.1 - d) / 2.1;
+              vx += (dx / d) * push * 1.8;
+              vz += (dz / d) * push * 1.8;
+            }
+          }
+          trees.forEach(t => {
+            const dx = rv.x - t.x, dz = rv.z - t.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.01 && d < t.r + 1.5) {
+              const push = (t.r + 1.5 - d) / (t.r + 1.5);
+              vx += (dx / d) * push * 2.4;
+              vz += (dz / d) * push * 2.4;
+            }
+          });
+
+          const vLen = Math.hypot(vx, vz) || 1;
+          rv.x += (vx / vLen) * rv.speed * dt;
+          rv.z += (vz / vLen) * rv.speed * dt;
+          const rBound = Math.hypot(rv.x, rv.z);
+          if (rBound > WORLD_RADIUS - 0.8) {
+            rv.x = (rv.x / rBound) * (WORLD_RADIUS - 0.8);
+            rv.z = (rv.z / rBound) * (WORLD_RADIUS - 0.8);
+          }
+
+          rv.yaw = Math.atan2(-vz, vx);
+          rv.walk += dt * 9;
+
+          if (rv.restTimer > 0) {
+            rv.restTimer -= dt;
+            rv.rig.setCondition(THREE.MathUtils.clamp(rv.eaten * 0.06, 0, 0.5), 0.5, true);
+            return;
+          }
+          rv.mudCooldown -= dt;
+          if (rv.mudCooldown <= 0 && !rv.targetMud) {
+            rv.targetMud = mudPuddles[Math.floor(Math.random() * mudPuddles.length)];
+          }
+          if (rv.targetMud && Math.hypot(rv.targetMud.x - rv.x, rv.targetMud.z - rv.z) < rv.targetMud.r * 0.85) {
+            rv.restTimer = 4.5;
+            rv.targetMud = null;
+            rv.mudCooldown = 18 + Math.random() * 14;
+            rv.rig.setCondition(THREE.MathUtils.clamp(rv.eaten * 0.06, 0, 0.5), 0.5, true);
+            return;
+          }
+          if (target && Math.hypot(target.x - rv.x, target.z - rv.z) < 1.15) {
+            target.eaten = true;
+            target.mesh.visible = false;
+            rv.targetItem = null;
+            rv.eaten++;
+            rv.wait = 0.7;
+            rv.rig.setCondition(THREE.MathUtils.clamp(rv.eaten * 0.06, 0, 0.5), 0.55, false);
+            spawnPopup('−🌰', target.x, terrainY(target.x, target.z), target.z, '#ffb8a0');
+          }
+
+          rv.rig.root.position.set(rv.x, terrainY(rv.x, rv.z) + Math.abs(Math.sin(rv.walk)) * 0.05, rv.z);
+          rv.rig.root.rotation.y = rv.yaw;
+          const sw = Math.sin(rv.walk) * 0.35;
+          rv.rig.legs[0].rotation.z = sw; rv.rig.legs[3].rotation.z = sw;
+          rv.rig.legs[1].rotation.z = -sw; rv.rig.legs[2].rotation.z = -sw;
+        });
+
+        mudRipples.forEach(r => {
+          const s = 0.6 + ((now * 0.0007 + r.phase) % 1) * 2.2;
+          r.mesh.scale.set(s, s, 1);
+          r.mesh.material.opacity = Math.max(0, (1 - (s - 0.6) / 2.2) * 0.42);
+        });
+
+        if (state.elapsed >= SEASON_DURATION) evaluateSeason();
+      } else if (phase === 'prep' && pigRig) {
+        pigRig.root.rotation.y += dt * 0.45;
+      }
+
+      if (rainMat.opacity > 0.01) {
+        const rp = rainGeo.attributes.position;
+        for (let i = 0; i < rainCount; i++) {
+          let y = rp.getY(i) - dt * 11;
+          if (y < 0) y = 14;
+          rp.setY(i, y);
+        }
+        rp.needsUpdate = true;
+      }
+
+      for (let i = breathParticles.length - 1; i >= 0; i--) {
+        const b = breathParticles[i];
+        b.life -= dt;
+        b.mesh.position.x += b.vx * dt;
+        b.mesh.position.y += b.vy * dt;
+        b.mesh.position.z += b.vz * dt;
+        b.mesh.scale.addScalar(dt * 0.7);
+        b.mesh.material.opacity = Math.max(0, b.life * 0.5);
+        if (b.life <= 0) {
+          breathGroup.remove(b.mesh);
+          breathParticles.splice(i, 1);
+        }
+      }
+
+      const vw = viewport.clientWidth || window.innerWidth;
+      const vh = viewport.clientHeight || window.innerHeight;
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.life -= dt;
+        p.pos.y += dt * 1.2;
+        const proj = p.pos.clone().project(camera);
+        p.el.style.left = ((proj.x * 0.5 + 0.5) * vw) + 'px';
+        p.el.style.top = ((-proj.y * 0.5 + 0.5) * vh) + 'px';
+        p.el.style.opacity = Math.max(0, p.life);
+        if (p.life <= 0) { p.el.remove(); popups.splice(i, 1); }
+      }
+
+      const isMobile = vw <= 640;
+      const dist = phase === 'prep' ? (isMobile ? 6.2 : 5.4) : (isMobile ? 13.8 : 11.8);
+      const lookY = terrainY(state.x, state.z) + (phase === 'prep' ? 0.35 : 0.7);
+      const cx = state.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
+      const cy = lookY + Math.sin(camPitch) * dist;
+      const cz = state.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+      camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 7));
+      camera.lookAt(state.x, lookY, state.z);
+
+      renderer.render(scene, camera);
+    }
+
+    populateDehesa();
+    initRivals();
+    updateAlbumCount();
+    mountPig(selectedArea);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
